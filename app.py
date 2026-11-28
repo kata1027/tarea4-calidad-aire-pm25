@@ -1,3 +1,5 @@
+import math
+
 import streamlit as st
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -10,10 +12,17 @@ from scipy import stats
 st.set_page_config(page_title="Calidad del aire en Colombia - PM2.5", layout="wide")
 
 st.title("Calidad del aire en Colombia: partículas finas PM2.5 (2011–2025)")
+
+# [3b] Explicación de qué es el PM2.5
 st.write(
-    "Este tablero muestra cómo ha cambiado la contaminación por partículas finas (PM2.5) "
-    "en los departamentos de Colombia, con datos del IDEAM. Use los filtros de la izquierda "
-    "para explorar la información."
+    "El **PM2.5** son partículas de contaminación tan pequeñas que no se ven a simple vista "
+    "y que, al respirarlas, pueden llegar hasta los pulmones y afectar la salud. "
+    "Se miden en **microgramos por metro cúbico de aire (µg/m³)**: entre más alto el número, "
+    "más contaminado está el aire."
+)
+st.write(
+    "Este tablero muestra cómo ha cambiado esta contaminación en los departamentos de Colombia, "
+    "con datos del IDEAM. Use los filtros de la izquierda para explorar la información."
 )
 
 NORMA_COLOMBIA = 25  # µg/m³, norma anual (Resolución 2254 de 2017)
@@ -54,6 +63,15 @@ def cargar_datos():
     return pm25
 
 
+# [1b] Adaptado: la prueba t se guarda en caché porque su resultado no cambia con los filtros
+@st.cache_data
+def prueba_t(datos):
+    antioquia = datos[datos["Nombre del Departamento"] == "ANTIOQUIA"]["Promedio"]
+    bogota = datos[datos["Nombre del Departamento"] == "BOGOTA, D.C."]["Promedio"]
+    t, p = stats.ttest_ind(antioquia, bogota)
+    return antioquia.mean(), bogota.mean(), p
+
+
 pm25 = cargar_datos()
 
 # ---------------------------------------------------------------
@@ -62,13 +80,17 @@ pm25 = cargar_datos()
 with st.sidebar:
     st.header("Filtros")
 
+    # [2a] Adaptado: casilla para usar todos los departamentos sin llenar el filtro de etiquetas
     departamentos = sorted(pm25["Nombre del Departamento"].unique())
-    seleccion = st.multiselect(
-        "Departamentos:",
-        options=departamentos,
-        default=departamentos,
-        help="Elija uno o varios departamentos.",
-    )
+    todos = st.checkbox("Todos los departamentos", value=True)
+    if todos:
+        seleccion = departamentos
+    else:
+        seleccion = st.multiselect(
+            "Elija uno o varios departamentos:",
+            options=departamentos,
+            default=["ANTIOQUIA", "BOGOTA, D.C."],
+        )
 
     anio_min, anio_max = int(pm25["Año"].min()), int(pm25["Año"].max())
     rango_anios = st.slider(
@@ -78,13 +100,25 @@ with st.sidebar:
         value=(anio_min, anio_max),
     )
 
+    # [2b] Adaptado: slider del nivel de PM2.5 con el rango real de los datos
+    pm_min = math.floor(pm25["Promedio"].min())
+    pm_max = math.ceil(pm25["Promedio"].max())
+    rango_pm = st.slider(
+        "PM2.5 promedio (µg/m³):",
+        min_value=pm_min,
+        max_value=pm_max,
+        value=(pm_min, pm_max),
+        help="Mueva el extremo izquierdo hacia la derecha para ver solo los registros más contaminados.",
+    )
+
 df_filtrado = pm25[
     (pm25["Nombre del Departamento"].isin(seleccion))
     & (pm25["Año"].between(rango_anios[0], rango_anios[1]))
+    & (pm25["Promedio"].between(rango_pm[0], rango_pm[1]))
 ]
 
 if df_filtrado.empty:
-    st.warning("No hay datos para los filtros seleccionados. Elija al menos un departamento.")
+    st.warning("No hay datos para los filtros seleccionados. Elija al menos un departamento o amplíe los rangos.")
     st.stop()
 
 # ---------------------------------------------------------------
@@ -92,15 +126,38 @@ if df_filtrado.empty:
 # ---------------------------------------------------------------
 st.header("1. Exploración de datos")
 
+# [3a] Explicación de los términos técnicos con el parámetro help
 col1, col2, col3, col4 = st.columns(4)
-col1.metric("PM2.5 promedio (µg/m³)", f"{df_filtrado['Promedio'].mean():.1f}")
-col2.metric("Desviación estándar (µg/m³)", f"{df_filtrado['Promedio'].std():.1f}")
-col3.metric("Número de registros", len(df_filtrado))
-col4.metric("Registros sobre la norma (25 µg/m³)", f"{(df_filtrado['Promedio'] > NORMA_COLOMBIA).mean() * 100:.1f} %")
+col1.metric(
+    "PM2.5 promedio (µg/m³)", f"{df_filtrado['Promedio'].mean():.1f}",
+    help="Nivel medio de contaminación de los registros seleccionados.",
+)
+col2.metric(
+    "Desviación estándar (µg/m³)", f"{df_filtrado['Promedio'].std():.1f}",
+    help="Indica qué tan diferentes son los valores entre sí. Un número alto significa que hay lugares o años muy distintos.",
+)
+col3.metric(
+    "Número de registros", len(df_filtrado),
+    help="Cada registro es el promedio de un año en una estación de medición.",
+)
+col4.metric(
+    "Registros sobre la norma (25 µg/m³)", f"{(df_filtrado['Promedio'] > NORMA_COLOMBIA).mean() * 100:.1f} %",
+    help="Porcentaje de registros que superan el límite anual permitido en Colombia.",
+)
 
 columnas_tabla = ["Año", "Nombre del Departamento", "Nombre del Municipio", "Estación",
                   "Tipo de Estación", "Promedio", "Percentil 98", "Nivel PM2.5"]
-st.dataframe(df_filtrado[columnas_tabla].sort_values("Año"), use_container_width=True, hide_index=True)
+st.caption("El Percentil 98 indica los días de mayor contaminación del año en cada estación.")
+# [4a] width="stretch" en lugar de use_container_width
+st.dataframe(df_filtrado[columnas_tabla].sort_values("Año"), width="stretch", hide_index=True)
+
+# [4c] Botón para descargar los datos filtrados
+st.download_button(
+    "Descargar datos filtrados (CSV)",
+    data=df_filtrado[columnas_tabla].to_csv(index=False).encode("utf-8"),
+    file_name="pm25_filtrado.csv",
+    mime="text/csv",
+)
 
 # ---------------------------------------------------------------
 # Sección 2: Visualizaciones
@@ -120,19 +177,25 @@ with tab1:
     ax.set_ylabel("PM2.5 promedio (µg/m³)")
     ax.legend()
     st.pyplot(fig)
+    plt.close(fig)  # [1a] liberar memoria
     st.caption("La línea azul muestra el promedio de todas las estaciones seleccionadas en cada año.")
 
 with tab2:
-    por_depto = df_filtrado.groupby("Nombre del Departamento")["Promedio"].mean().sort_values()
-    fig, ax = plt.subplots(figsize=(10, max(4, len(por_depto) * 0.35)))
-    ax.barh(por_depto.index, por_depto.values, color="steelblue")
+    # [2c] Mostrar cuántos registros tiene cada departamento
+    resumen = (df_filtrado.groupby("Nombre del Departamento")["Promedio"]
+               .agg(["mean", "count"]).sort_values("mean"))
+    fig, ax = plt.subplots(figsize=(10, max(4, len(resumen) * 0.4)))
+    ax.barh(resumen.index, resumen["mean"], color="steelblue")
+    for i, (valor, n) in enumerate(zip(resumen["mean"], resumen["count"])):
+        ax.text(valor + 0.3, i, f"{n} reg.", va="center", fontsize=8, color="dimgray")
     ax.axvline(NORMA_COLOMBIA, color="red", linestyle="--", label="Norma colombiana (25 µg/m³)")
-    ax.set_title("PM2.5 promedio por departamento")
+    ax.set_title("PM2.5 promedio por departamento (con número de registros)")
     ax.set_xlabel("PM2.5 promedio (µg/m³)")
     ax.set_ylabel("Departamento")
     ax.legend()
     st.pyplot(fig)
-    st.caption("Los departamentos con pocos registros deben interpretarse con cuidado.")
+    plt.close(fig)  # [1a] liberar memoria
+    st.caption("Los departamentos con pocos registros (por ejemplo, menos de 10) deben interpretarse con cuidado.")
 
 with tab3:
     fig, ax = plt.subplots(figsize=(10, 4.5))
@@ -143,21 +206,24 @@ with tab3:
     ax.set_ylabel("Número de registros")
     ax.legend()
     st.pyplot(fig)
-    st.caption("La mayoría de los registros se concentra por debajo de la norma colombiana.")
+    plt.close(fig)  # [1a] liberar memoria
+    st.caption("Las barras a la izquierda de la línea roja son los registros que cumplen la norma colombiana.")
 
 # ---------------------------------------------------------------
 # Sección 3: Prueba estadística
 # ---------------------------------------------------------------
 st.header("3. ¿Antioquia y Bogotá tienen niveles diferentes de PM2.5?")
 
-antioquia = pm25[pm25["Nombre del Departamento"] == "ANTIOQUIA"]["Promedio"]
-bogota = pm25[pm25["Nombre del Departamento"] == "BOGOTA, D.C."]["Promedio"]
-t, p = stats.ttest_ind(antioquia, bogota)
+media_ant, media_bog, p = prueba_t(pm25)
 
 c1, c2, c3 = st.columns(3)
-c1.metric("Promedio Antioquia (µg/m³)", f"{antioquia.mean():.2f}")
-c2.metric("Promedio Bogotá (µg/m³)", f"{bogota.mean():.2f}")
-c3.metric("Valor p", f"{p:.3f}")
+c1.metric("Promedio Antioquia (µg/m³)", f"{media_ant:.2f}")
+c2.metric("Promedio Bogotá (µg/m³)", f"{media_bog:.2f}")
+c3.metric(
+    "Valor p", f"{p:.3f}",
+    help="Si es menor que 0,05, la diferencia entre los dos departamentos se considera real. "
+         "Si es mayor, la diferencia puede deberse al azar.",
+)
 
 if p < 0.05:
     st.write("La diferencia entre Antioquia y Bogotá es lo suficientemente grande como para no deberse al azar.")
@@ -173,12 +239,26 @@ st.caption("Esta comparación usa todos los años disponibles y no cambia con lo
 # ---------------------------------------------------------------
 st.header("4. Hallazgos")
 
-top3 = df_filtrado.groupby("Nombre del Departamento")["Promedio"].mean().sort_values(ascending=False).head(3)
+# [3c] Los hallazgos se calculan según los filtros, sin frases fijas
+resumen_desc = resumen.sort_values("mean", ascending=False).head(3)
+top3_texto = ", ".join(f"{d} ({n} reg.)" for d, n in zip(resumen_desc.index, resumen_desc["count"]))
+
+if len(tendencia) >= 2:
+    primero, ultimo = tendencia.iloc[0], tendencia.iloc[-1]
+    if ultimo["Promedio"] < primero["Promedio"]:
+        texto_tendencia = (f"Entre {int(primero['Año'])} y {int(ultimo['Año'])}, el PM2.5 promedio bajó de "
+                           f"{primero['Promedio']:.1f} a {ultimo['Promedio']:.1f} µg/m³.")
+    else:
+        texto_tendencia = (f"Entre {int(primero['Año'])} y {int(ultimo['Año'])}, el PM2.5 promedio subió de "
+                           f"{primero['Promedio']:.1f} a {ultimo['Promedio']:.1f} µg/m³.")
+else:
+    texto_tendencia = "Seleccione al menos dos años para ver cómo cambia la contaminación en el tiempo."
+
 st.markdown(
     f"""
-- Los departamentos con mayor PM2.5 promedio en la selección son: **{', '.join(top3.index)}**.
+- Los departamentos con mayor PM2.5 promedio en la selección son: **{top3_texto}**.
 - El **{(df_filtrado['Promedio'] > NORMA_COLOMBIA).mean() * 100:.1f} %** de los registros supera la norma colombiana de 25 µg/m³.
 - El **{(df_filtrado['Promedio'] > GUIA_OMS).mean() * 100:.1f} %** de los registros supera la guía de la OMS de 5 µg/m³.
-- En general, la contaminación por PM2.5 muestra una tendencia a disminuir con los años.
+- {texto_tendencia}
 """
 )
