@@ -235,11 +235,91 @@ else:
 st.caption("Esta comparación usa todos los años disponibles y no cambia con los filtros.")
 
 # ---------------------------------------------------------------
-# Sección 4: Hallazgos
+# Sección 4: Hallazgos (narrativa para audiencia no técnica, escrita por la autora)
 # ---------------------------------------------------------------
-st.header("4. Hallazgos")
+st.header("4. Hallazgos: lo que nos dicen los datos")
 
-# [3c] Los hallazgos se calculan según los filtros, sin frases fijas
+st.subheader("¿Qué analicé?")
+st.write(
+    "Analicé información del IDEAM sobre la calidad del aire en Colombia, específicamente sobre las "
+    "partículas finas PM2.5. Los datos fueron tomados de datos.gov.co y corresponden a mediciones "
+    "realizadas en estaciones de 21 departamentos, entre los años 2011 y 2025. Cada registro muestra el "
+    "promedio de contaminación de un año en una estación. Al organizar la información, encontré 13.938 "
+    "filas repetidas, que eliminé para poder trabajar con datos más limpios. Al final, utilicé 1.292 "
+    "registros para realizar el análisis."
+)
+
+st.subheader("¿Qué encontré?")
+st.write(
+    "Encontré que el nivel promedio de contaminación fue de 16,2 µg/m³. Aunque este valor está por debajo "
+    "de la norma colombiana de 25, está por encima de lo que recomienda la OMS, que es 5. También observé "
+    "que solo el 9 % de los registros supera la norma colombiana, pero casi todos superan la recomendación "
+    "de la OMS. Además, la contaminación ha bajado con los años. En Bogotá, por ejemplo, pasó de 31 en 2011 "
+    "a 13,7 en 2025. Antioquia y Bogotá tienen niveles muy parecidos, y los lugares con mayor contaminación "
+    "durante el año también suelen tener los días más contaminados."
+)
+st.info(
+    "Los lugares donde el aire está más contaminado durante el año también suelen tener días con niveles "
+    "más altos de contaminación. Esto no significa que una cosa cause la otra, pero sí muestra que ambas "
+    "están relacionadas. Por eso, se recomienda prestar atención a los lugares con mayor contaminación "
+    "promedio y hacer seguimiento a los días en que se presentan niveles más altos."
+)
+
+# Visualizaciones de los hallazgos (con todos los datos, sin filtros)
+g1, g2 = st.columns(2)
+
+with g1:
+    nacional = pm25.groupby("Año")["Promedio"].mean()
+    fig, ax = plt.subplots(figsize=(6, 4))
+    ax.plot(nacional.index, nacional.values, marker="o", color="steelblue", label="Contaminación promedio")
+    ax.axhline(NORMA_COLOMBIA, color="red", linestyle="--", label="Límite en Colombia (25)")
+    ax.axhline(GUIA_OMS, color="green", linestyle=":", label="Recomendación OMS (5)")
+    ax.set_title("La contaminación ha bajado, pero sigue lejos\nde lo que recomienda la OMS")
+    ax.set_xlabel("Año")
+    ax.set_ylabel("Nivel de partículas finas (µg/m³)")
+    ax.legend(fontsize=8)
+    st.pyplot(fig)
+    plt.close(fig)
+
+with g2:
+    grupos = pd.cut(
+        pm25["Promedio"],
+        bins=[0, GUIA_OMS, NORMA_COLOMBIA, float("inf")],
+        labels=["Cumple la OMS\n(5 o menos)", "Cumple Colombia,\nno la OMS (5 a 25)", "Supera el límite\nde Colombia (más de 25)"],
+    )
+    porcentajes = grupos.value_counts(normalize=True).sort_index() * 100
+    fig, ax = plt.subplots(figsize=(6, 4))
+    barras = ax.bar(porcentajes.index, porcentajes.values, color=["#8BC34A", "#FF9800", "#F44336"])
+    for b, v in zip(barras, porcentajes.values):
+        ax.text(b.get_x() + b.get_width() / 2, v + 1, f"{v:.0f} %", ha="center")
+    ax.set_title("La mayoría de los registros cumple el límite\nde Colombia, pero no el de la OMS")
+    ax.set_ylabel("Porcentaje de registros (%)")
+    ax.set_ylim(0, 100)
+    ax.tick_params(axis="x", labelsize=8)
+    st.pyplot(fig)
+    plt.close(fig)
+
+st.subheader("¿Qué significa?")
+st.write(
+    "Esto significa que, aunque muchos registros cumplen con la norma colombiana, el aire todavía puede "
+    "representar un problema para la salud, porque está por encima de lo recomendado por la OMS. También "
+    "entendí que la contaminación no es igual en todos los lugares y que algunos departamentos tienen muy "
+    "pocos datos. Por eso, no se puede conocer completamente la situación de esas zonas. La disminución que "
+    "se observa con los años es positiva, pero hay que tener en cuenta que el número de estaciones cambió y "
+    "esto puede influir en los resultados."
+)
+
+st.subheader("¿Qué recomendaría?")
+st.write(
+    "Recomendaría hacer un seguimiento más constante a los lugares que presentan mayores niveles de "
+    "contaminación y revisar qué está pasando allí. También sería importante instalar más estaciones de "
+    "medición en departamentos como Chocó, Casanare y Arauca, donde hay pocos registros. Además, revisaría "
+    "los valores que parecen extraños, como el máximo de 5.006, para comprobar si son errores o situaciones "
+    "reales. Así se podría tener información más completa y tomar mejores decisiones para cuidar la calidad del aire."
+)
+
+# [3c] Resumen que cambia según los filtros
+st.subheader("Resumen según los filtros seleccionados")
 resumen_desc = resumen.sort_values("mean", ascending=False).head(3)
 top3_texto = ", ".join(f"{d} ({n} reg.)" for d, n in zip(resumen_desc.index, resumen_desc["count"]))
 
