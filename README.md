@@ -18,9 +18,9 @@ Elegí este dataset porque permite conocer cómo se ha comportado la contaminaci
 
 - El nivel promedio de PM2.5 fue de 16,2 µg/m³: está por debajo de la norma colombiana (25 µg/m³), pero por encima de lo recomendado por la OMS (5 µg/m³).
 - Solo el 9 % de los registros supera la norma colombiana, pero casi todos superan la recomendación de la OMS.
-- La contaminación ha bajado con los años; en Bogotá, por ejemplo, pasó de 31 µg/m³ en 2011 a 13,7 µg/m³ en 2025. Sin embargo, el número de estaciones cambió y esto puede influir en los resultados.
-- Antioquia y Bogotá tienen niveles muy parecidos, y los lugares con mayor contaminación durante el año también suelen tener los días más contaminados.
-- Algunos departamentos, como Chocó, Casanare y Arauca, tienen muy pocos registros, por lo que sus resultados deben interpretarse con cuidado.
+- La contaminación ha bajado con los años; en Bogotá, por ejemplo, pasó de 20,4 µg/m³ en 2014 (10 registros) a 13,7 µg/m³ en 2025 (21 registros). Sin embargo, la cantidad de registros cambió y esto puede influir en la comparación.
+- No hay evidencia suficiente para decir que Antioquia y Bogotá tengan niveles diferentes, y los lugares con mayor contaminación durante el año también suelen tener los días más contaminados.
+- Algunos departamentos, como Chocó, Casanare y Arauca, tienen muy pocos registros (1, 2 y 9), por lo que se presentan como casos con pocos datos y no como los más contaminados.
 
 ## Estructura del repositorio
 
